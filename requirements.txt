@@ -1,0 +1,2 @@
+# Dependencies are declared in pyproject.toml so the Databricks wheel and local installs match.
+-e .

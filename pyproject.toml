@@ -1,3 +1,27 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vendor-demand-forecasting"
+version = "0.1.0"
+description = "Daily demand forecasts per vendor and item"
+requires-python = ">=3.11"
+dependencies = [
+    "great-expectations>=1.3,<2",
+    "mlflow>=3.19,<4",
+    "numpy>=2,<2.4",
+    "pandas>=2.2,<3",
+    "pydantic>=2.7,<3",
+    "scikit-learn>=1.10,<1.11",
+]
+
+[project.scripts]
+forecast-demand = "ml_project.pipeline:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"
