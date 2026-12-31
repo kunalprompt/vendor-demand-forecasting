@@ -1,117 +1,91 @@
-# ml-project-sapling
+# Vendor Demand Forecasting
 
-A modular, production-ready machine learning project template designed for experimentation, automated testing, and Databricks deployment.
+Predicts how many orders each vendor will get for each item on each of the next 7 days, so vendors
+can stock what is likely to sell.
 
-## Project Structure
+## How it works
+
+```mermaid
+flowchart LR
+    A["Order history"] --> B["Check the data"]
+    B --> C["Test on past weeks"]
+    C --> D["Use the best method"]
+    D --> E["7-day forecast"]
+```
+
+1. **Check the data.** Missing values, negative numbers or duplicate days stop the run, because bad
+   data gives wrong forecasts.
+2. **Test on past weeks.** The machine learning model predicts three past 28-day periods without
+   seeing them. Two simple methods do the same: the 28-day average and the same weekday last week.
+3. **Use the best method.** The one with the lowest error makes the forecast, so the model is only
+   used when it beats the simple methods.
+
+One command does all of this, and every run is recorded in MLflow.
+
+## Run it
+
+Use Python 3.12.
+
+```bash
+python3.12 -m venv .venv && source .venv/bin/activate
+make install
+make sample      # creates data/raw/sample.csv with made-up orders
+make pipeline    # writes data/processed/forecasts.csv
+```
+
+For your own data, use `make pipeline INPUT=path/to/orders.csv`. It needs one row per vendor, item
+and day, at least 140 days of history, and these columns:
 
 ```text
-ml-project-sapling/
-├── .github/workflows/       # CI/CD pipelines (ci.yml, deploy.yml)
-├── data/
-│   ├── raw/                 # Immutable original datasets
-│   └── processed/           # Cleaned and transformed datasets
-├── deployment/              # Deployment configs and artifacts
-├── docs/
-│   └── architecture.md      # System design and architecture notes
-├── notebooks/               # Exploratory data analysis and prototyping
-├── resources/               # Databricks jobs and bundle resources
-├── scripts/                 # Executable pipeline entry points
-├── src/ml_project/
-│   ├── data/                # Ingestion and validation
-│   ├── features/            # Feature engineering
-│   ├── models/              # Training, tuning, and prediction
-│   ├── evaluation/          # Model evaluation metrics
-│   ├── optimization/        # Inventory optimization decisions
-│   ├── pipelines/           # End-to-end pipeline orchestration
-│   ├── serving/             # Model loading and inference
-│   └── utils/               # Shared config and logging
-├── tests/
-│   ├── unit/                # Unit tests
-│   └── integration/         # Integration tests
-├── .env.example             # Environment variable template
-├── .gitignore               # Git ignore rules
-├── Makefile                 # Common task shortcuts
-├── pyproject.toml           # Project metadata and tool configs
-└── requirements.txt         # Python dependencies
+vendor_id,date,item_id,inventory_units,order_quantity
+V001,2026-01-01,I001,120,14
 ```
 
-## Quick Setup
+Other commands: `make mlflow-ui` shows past runs at http://127.0.0.1:5001, and `make test` runs the
+checks. The files in `data/` are made up and saved in Git, so do not commit real vendor data there.
 
-Run the following command to scaffold the directory structure, placeholder files, and `.gitignore` rules for tracking empty directories in Git (since Git does not track empty folders by default):
+## Read the results
+
+Each run prints a table with one row per method:
+
+- **`error`**: total miss divided by total orders. 0.25 means forecasts were off by 25%.
+- **`bias`**: above 0 means forecasts are too high, below 0 too low.
+
+The forecast file has one row per vendor, item and day. `expected_orders` is an average, so it can
+have decimals, and you can add rows up to get weekly or vendor totals.
+
+## Deploy to Databricks
+
+You need the [Databricks CLI](https://docs.databricks.com/dev-tools/cli/install.html), a workspace
+with Unity Catalog and serverless jobs, and your orders in a table.
+
+1. Put your table names in the `variables` section of [databricks.yml](databricks.yml).
+2. With the virtual environment active, run:
 
 ```bash
-mkdir -p .github/workflows \
-  data/{raw,processed} \
-  notebooks \
-  src/ml_project/{data,features,models,evaluation,optimization,serving,pipelines,utils} \
-  tests/{unit,integration} \
-  scripts deployment resources docs && \
-touch \
-  .github/workflows/{ci.yml,deploy.yml} \
-  src/ml_project/__init__.py \
-  src/ml_project/data/{__init__.py,ingestion.py,validation.py} \
-  src/ml_project/features/{__init__.py,engineering.py} \
-  src/ml_project/models/{__init__.py,train.py,predict.py,tune.py} \
-  src/ml_project/evaluation/{__init__.py,metrics.py} \
-  src/ml_project/optimization/{__init__.py,optimizer.py} \
-  src/ml_project/serving/{__init__.py,inference.py} \
-  src/ml_project/pipelines/__init__.py \
-  src/ml_project/utils/{__init__.py,config.py,logger.py} \
-  tests/unit/__init__.py \
-  tests/integration/__init__.py \
-  docs/architecture.md \
-  data/raw/.gitkeep \
-  data/processed/.gitkeep \
-  notebooks/.gitkeep \
-  scripts/.gitkeep \
-  deployment/.gitkeep \
-  resources/.gitkeep \
-  .env.example \
-  .gitignore \
-  Makefile \
-  pyproject.toml \
-  requirements.txt \
-  README.md && \
-cat <<'EOF' >> .gitignore
-
-# Ignore datasets while keeping empty data directories tracked in Git
-data/raw/*
-data/processed/*
-!data/raw/.gitkeep
-!data/processed/.gitkeep
-EOF
+databricks auth login --host https://<your-workspace>
+databricks bundle deploy
+databricks bundle run forecast_demand
 ```
 
-When making your initial commit, stage the project (including `.gitkeep` files) and push:
+This is a trial version with the schedule off. To run it every day, use
+`databricks bundle deploy -t prod`.
 
-```bash
-git add .
-git commit -m "Initial project structure"
-git push -u origin main
-```
+## Files
 
-## Component Responsibilities
-
-| Component | Responsibility |
+| File | Purpose |
 | :--- | :--- |
-| `data/` | Raw and processed datasets |
-| `notebooks/` | Exploration and experimentation |
-| `scripts/` | Executable pipeline entry points |
-| `src/ml_project/data/` | Data loading and validation |
-| `src/ml_project/features/` | Feature engineering |
-| `src/ml_project/models/` | Model training, tuning, and prediction |
-| `src/ml_project/evaluation/` | Evaluation metrics and performance checks |
-| `src/ml_project/optimization/` | Inventory optimization decisions |
-| `src/ml_project/pipelines/` | End-to-end orchestration logic |
-| `src/ml_project/serving/` | Loading models and generating predictions |
-| `src/ml_project/utils/` | Shared configuration and logging |
-| `tests/` | Automated unit and integration tests |
-| `resources/` | Databricks jobs and deployment resources |
-| `.github/workflows/` | CI/CD automation |
+| [pipeline.py](src/ml_project/pipeline.py) | Runs all the steps. Start reading here |
+| [config.py](src/ml_project/config.py) | Settings, checked with Pydantic |
+| [data.py](src/ml_project/data.py) | Reads, checks (Great Expectations) and writes data |
+| [features.py](src/ml_project/features.py) | Turns order history into model inputs |
+| [model.py](src/ml_project/model.py) | Trains and tests the model |
+| [sample_data.py](src/ml_project/sample_data.py) | Creates made-up orders |
+| [databricks.yml](databricks.yml) | The Databricks job |
 
-## CI/CD Workflows
+## Good to know
 
-| Workflow | Purpose | Trigger |
-| :--- | :--- | :--- |
-| `ci.yml` | Validate Python code, run linting, and execute tests | Push / Pull Request |
-| `deploy.yml` | Deploy ML jobs, code, and resources to Databricks | Merge to `main` or manual trigger |
+- A day with no row counts as zero orders. A day with no stock and no orders is ignored, because
+  real demand is unknown. Both can be changed in [config.py](src/ml_project/config.py).
+- The latest day in the data should be complete, or the forecast will be too low.
+- Prices, promotions and holidays are not in the data, so the model cannot predict their effects.

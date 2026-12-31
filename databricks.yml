@@ -1,0 +1,49 @@
+bundle:
+  name: vendor-demand-forecasting
+
+# Change these two table names to yours.
+variables:
+  input_table:
+    default: main.default.vendor_orders
+  output_table:
+    default: main.default.vendor_demand_forecasts
+
+# Packages src/ml_project so the job can install it.
+artifacts:
+  package:
+    type: whl
+    path: .
+    build: python3 -m pip wheel . --no-deps --wheel-dir dist
+
+resources:
+  jobs:
+    forecast_demand:
+      name: vendor-demand-forecasting
+      schedule:
+        quartz_cron_expression: "0 0 5 * * ?" # every day at 05:00
+        timezone_id: UTC
+      tasks:
+        - task_key: forecast
+          environment_key: default
+          python_wheel_task:
+            package_name: vendor_demand_forecasting
+            entry_point: forecast-demand
+            parameters:
+              - --input=${var.input_table}
+              - --output=${var.output_table}
+              - --experiment=/Users/${workspace.current_user.userName}/vendor-demand-forecasting
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"
+            dependencies:
+              - ./dist/*.whl
+
+targets:
+  dev: # for trying things out; the daily schedule is paused
+    mode: development
+    default: true
+  prod: # the daily schedule is on
+    mode: production
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/prod

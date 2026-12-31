@@ -222,4 +222,10 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-data/
+# Local MLflow state
+mlruns/
+mlartifacts/
+mlflow.db
+
+# Databricks bundle state
+.databricks/
